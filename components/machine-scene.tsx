@@ -2,7 +2,7 @@
 
 import { Canvas } from '@react-three/fiber'
 import { ContactShadows, Environment, Html, OrbitControls } from '@react-three/drei'
-import { Component, Suspense, useRef, useState, type ReactNode } from 'react'
+import { Component, Suspense, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
@@ -40,6 +40,54 @@ function Machine({ severity }: { severity: number }) {
   )
 }
 
+function PrinterModel({ severity }: { severity: number }) {
+  const carriage = useRef<THREE.Group>(null)
+  const nozzle = useRef<THREE.Group>(null)
+  const beacon = useRef<THREE.Mesh>(null)
+  useFrame((state) => {
+    if (carriage.current) carriage.current.position.x = Math.sin(state.clock.elapsedTime * 0.7) * 0.48
+    if (nozzle.current) nozzle.current.position.y = 1.18 + Math.sin(state.clock.elapsedTime * 1.2) * 0.025
+    if (beacon.current) (beacon.current.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.5 + Math.sin(state.clock.elapsedTime * 5) * 0.3
+  })
+  const accent = severity > 0.72 ? '#f05a52' : severity > 0.42 ? '#e9a83a' : '#4fd3bd'
+  return <group position={[0, -0.25, 0]}>
+    <mesh position={[0, 1.45, 0]} castShadow><boxGeometry args={[2.5, 0.15, 1.9]} /><meshStandardMaterial color="#425451" metalness={0.68} roughness={0.3} /></mesh>
+    {[-1.08, 1.08].map((x) => <mesh key={x} position={[x, 0.78, 0]} castShadow><boxGeometry args={[0.13, 1.38, 0.13]} /><meshStandardMaterial color="#9daaa4" metalness={0.85} roughness={0.25} /></mesh>)}
+    {[-0.95, 0.95].map((z) => <mesh key={z} position={[0, 1.45, z]}><boxGeometry args={[2.28, 0.13, 0.12]} /><meshStandardMaterial color="#73847d" metalness={0.75} /></mesh>)}
+    <mesh position={[0, 0.16, 0]} castShadow><boxGeometry args={[1.78, 0.24, 1.28]} /><meshStandardMaterial color="#344743" metalness={0.6} /></mesh>
+    <mesh position={[0, 0.34, 0]} castShadow><boxGeometry args={[0.82, 0.12, 0.82]} /><meshStandardMaterial color="#d4a954" metalness={0.7} /></mesh>
+    <group ref={carriage} position={[0, 1.1, 0]}>
+      <mesh castShadow><boxGeometry args={[0.5, 0.28, 0.42]} /><meshStandardMaterial color="#d6dfd8" metalness={0.78} roughness={0.22} /></mesh>
+      <group ref={nozzle} position={[0, -0.17, 0]}><mesh castShadow><cylinderGeometry args={[0.105, 0.045, 0.25, 18]} /><meshStandardMaterial color="#dca84e" metalness={0.88} roughness={0.18} /></mesh><mesh position={[0, -0.16, 0]}><coneGeometry args={[0.045, 0.12, 14]} /><meshStandardMaterial color="#edc373" metalness={0.82} /></mesh></group>
+    </group>
+    <mesh position={[0.62, 1.32, -0.55]} castShadow><cylinderGeometry args={[0.17, 0.17, 0.5, 24]} /><meshStandardMaterial color="#d9dfd9" metalness={0.84} roughness={0.2} /></mesh>
+    <mesh ref={beacon} position={[0.92, 1.65, -0.55]}><sphereGeometry args={[0.12, 18, 16]} /><meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.8} /></mesh>
+    <mesh position={[0, -0.05, 0]}><boxGeometry args={[2.9, 0.12, 2.3]} /><meshStandardMaterial color="#192326" metalness={0.3} /></mesh>
+  </group>
+}
+
+function ThermalCloud({ severity, printer }: { severity: number; printer: boolean }) {
+  const points = useMemo(() => {
+    const positions: number[] = []
+    const colors: number[] = []
+    const hot = new THREE.Color('#f06d58')
+    const warm = new THREE.Color('#e9ae54')
+    const cool = new THREE.Color('#56d5c2')
+    for (let i = 0; i < 190; i++) {
+      const angle = i * 2.399
+      const radius = 0.42 + (i % 17) * 0.052
+      const center = printer ? new THREE.Vector3(0, 1.02, 0.72) : new THREE.Vector3(-0.2, 1.15, 1.16)
+      positions.push(center.x + Math.cos(angle) * radius, center.y + Math.sin(angle * 1.7) * radius * 0.8, center.z + Math.sin(angle) * radius)
+      const color = i / 190 < severity ? hot : i / 190 < severity + 0.24 ? warm : cool
+      colors.push(color.r, color.g, color.b)
+    }
+    return { positions: new Float32Array(positions), colors: new Float32Array(colors) }
+  }, [severity, printer])
+  const ref = useRef<THREE.Points>(null)
+  useFrame((state) => { if (ref.current) ref.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.22) * 0.12 })
+  return <points ref={ref}><bufferGeometry><bufferAttribute attach="attributes-position" args={[points.positions, 3]} /><bufferAttribute attach="attributes-color" args={[points.colors, 3]} /></bufferGeometry><pointsMaterial size={0.047} vertexColors transparent opacity={0.82} sizeAttenuation /></points>
+}
+
 class SceneErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
@@ -58,9 +106,25 @@ function CSSMachine({ severity }: { severity: number }) {
   </div>
 }
 
-export default function MachineScene({ severity }: { severity: number }) {
-  return <div className="scene-wrap" aria-label="Interactive 3D CNC machine model. Drag to rotate and scroll to zoom.">
-    <SceneErrorBoundary fallback={<CSSMachine severity={severity} />}>
+function CSSPrinter({ severity }: { severity: number }) {
+  const [rotation, setRotation] = useState(-24)
+  const [drag, setDrag] = useState<number | null>(null)
+  const accent = severity > .72 ? '#ed6c62' : severity > .42 ? '#dfa957' : '#5ad5bf'
+  return <div className="css-machine-stage" onPointerDown={e => { setDrag(e.clientX); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (drag !== null) { setRotation(r => r + (e.clientX - drag) * .7); setDrag(e.clientX) } }} onPointerUp={() => setDrag(null)} role="img" aria-label="Interactive 3D FDM printer model. Drag to rotate the model.">
+    <div className="css-machine-shadow"/><div className="css-printer" style={{ transform: `rotateX(8deg) rotateY(${rotation}deg)` }}>
+      <div className="css-printer-frame"/><div className="css-printer-bed"/><div className="css-printer-plate"/>
+      <div className="css-printer-top-rail"/><div className="css-printer-side-rail left"/><div className="css-printer-side-rail right"/>
+      <div className="css-printer-carriage"><div className="css-printer-hotend"/><div className="css-printer-nozzle"/></div>
+      <div className="css-printer-spool"><i/></div><div className="css-printer-beacon" style={{ background: accent, boxShadow: `0 0 14px ${accent}` }}/>
+      {Array.from({ length: 18 }, (_, i) => <i key={i} className="css-printer-heat" style={{ left: `${24 + (i * 37) % 54}%`, top: `${32 + (i * 23) % 40}%`, background: i / 18 < severity ? '#ed6c62' : '#dfa957' }}/>) }
+    </div><div className="css-model-grid"/>
+  </div>
+}
+
+export default function MachineScene({ severity, assetType = 'CNC' }: { severity: number; assetType?: 'CNC' | 'FDM' }) {
+  const printer = assetType === 'FDM'
+  return <div className="scene-wrap" aria-label={`Interactive 3D ${printer ? 'FDM printer extruder' : 'CNC mill spindle'} model. Drag to rotate and scroll to zoom.`}>
+    <SceneErrorBoundary fallback={printer ? <CSSPrinter severity={severity} /> : <CSSMachine severity={severity} />}>
       <Canvas shadows camera={{ position: [5, 3.8, 6], fov: 35 }} dpr={[1, 1.5]}>
         <color attach="background" args={['#141b1d']} />
         <fog attach="fog" args={['#141b1d', 10, 18]} />
@@ -68,14 +132,15 @@ export default function MachineScene({ severity }: { severity: number }) {
         <directionalLight position={[4, 7, 4]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]} />
         <pointLight position={[-3, 2, 1]} color="#53cfbc" intensity={1.4} />
         <Suspense fallback={<Html center><span className="scene-loading">Loading model…</span></Html>}>
-          <Machine severity={severity} />
+          {printer ? <PrinterModel severity={severity} /> : <Machine severity={severity} />}
+          <ThermalCloud severity={severity} printer={printer} />
           <ContactShadows position={[0, -0.42, 0]} opacity={0.38} scale={8} blur={2.5} far={3} />
           <Environment preset="warehouse" />
         </Suspense>
         <OrbitControls enablePan={false} minDistance={4} maxDistance={10} minPolarAngle={0.55} maxPolarAngle={1.55} target={[0, 1, 0]} />
       </Canvas>
     </SceneErrorBoundary>
-    <div className="scene-label"><span className="live-dot" /> LIVE MODEL <span className="scene-divider">/</span> CNC-04</div>
+    <div className="scene-label"><span className="live-dot" /> LIVE MODEL <span className="scene-divider">/</span> {printer ? 'FDM EXTRUDER' : 'CNC SPINDLE'}</div>
     <div className="scene-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM</div>
   </div>
 }
