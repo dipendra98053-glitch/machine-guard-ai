@@ -2,7 +2,7 @@
 
 import { Canvas } from '@react-three/fiber'
 import { ContactShadows, Environment, Html, OrbitControls } from '@react-three/drei'
-import { Suspense, useMemo, useRef } from 'react'
+import { Component, Suspense, useRef, useState, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 
@@ -40,24 +40,42 @@ function Machine({ severity }: { severity: number }) {
   )
 }
 
+class SceneErrorBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+function CSSMachine({ severity }: { severity: number }) {
+  const [rotation, setRotation] = useState(-24)
+  const [drag, setDrag] = useState<number | null>(null)
+  const accent = severity > .72 ? '#ed6c62' : severity > .42 ? '#dfa957' : '#5ad5bf'
+  return <div className="css-machine-stage" onPointerDown={e => { setDrag(e.clientX); e.currentTarget.setPointerCapture(e.pointerId) }} onPointerMove={e => { if (drag !== null) { setRotation(r => r + (e.clientX - drag) * .7); setDrag(e.clientX) } }} onPointerUp={() => setDrag(null)} role="img" aria-label="Interactive 3D CNC machine model. Drag to rotate the model.">
+    <div className="css-machine-shadow"/><div className="css-machine" style={{ transform: `rotateX(8deg) rotateY(${rotation}deg)` }}>
+      <div className="css-machine-top"/><div className="css-machine-side"/><div className="css-machine-front"><div className="css-machine-window"><div className="css-spindle"/><div className="css-table"><i/></div><div className="css-chip"/></div><div className="css-machine-panel"><i/><i/><i/></div><div className="css-machine-trim"/><div className="css-machine-vent"/></div>
+      <div className="css-machine-beacon" style={{ background: accent, boxShadow: `0 0 14px ${accent}` }}/><div className="css-machine-base"/><div className="css-machine-foot left"/><div className="css-machine-foot right"/>
+    </div><div className="css-model-grid"/>
+  </div>
+}
+
 export default function MachineScene({ severity }: { severity: number }) {
-  const dots = useMemo(() => Array.from({ length: 26 }, (_, i) => [((i * 37) % 100) / 100, ((i * 61) % 100) / 100]), [])
   return <div className="scene-wrap" aria-label="Interactive 3D CNC machine model. Drag to rotate and scroll to zoom.">
-    <Canvas shadows camera={{ position: [5, 3.8, 6], fov: 35 }} dpr={[1, 1.5]}>
-      <color attach="background" args={['#141b1d']} />
-      <fog attach="fog" args={['#141b1d', 10, 18]} />
-      <ambientLight intensity={0.8} />
-      <directionalLight position={[4, 7, 4]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]} />
-      <pointLight position={[-3, 2, 1]} color="#53cfbc" intensity={1.4} />
-      <Suspense fallback={<Html center><span className="scene-loading">Loading model…</span></Html>}>
-        <Machine severity={severity} />
-        <ContactShadows position={[0, -0.42, 0]} opacity={0.38} scale={8} blur={2.5} far={3} />
-        <Environment preset="warehouse" />
-      </Suspense>
-      <OrbitControls enablePan={false} minDistance={4} maxDistance={10} minPolarAngle={0.55} maxPolarAngle={1.55} target={[0, 1, 0]} />
-    </Canvas>
+    <SceneErrorBoundary fallback={<CSSMachine severity={severity} />}>
+      <Canvas shadows camera={{ position: [5, 3.8, 6], fov: 35 }} dpr={[1, 1.5]}>
+        <color attach="background" args={['#141b1d']} />
+        <fog attach="fog" args={['#141b1d', 10, 18]} />
+        <ambientLight intensity={0.8} />
+        <directionalLight position={[4, 7, 4]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]} />
+        <pointLight position={[-3, 2, 1]} color="#53cfbc" intensity={1.4} />
+        <Suspense fallback={<Html center><span className="scene-loading">Loading model…</span></Html>}>
+          <Machine severity={severity} />
+          <ContactShadows position={[0, -0.42, 0]} opacity={0.38} scale={8} blur={2.5} far={3} />
+          <Environment preset="warehouse" />
+        </Suspense>
+        <OrbitControls enablePan={false} minDistance={4} maxDistance={10} minPolarAngle={0.55} maxPolarAngle={1.55} target={[0, 1, 0]} />
+      </Canvas>
+    </SceneErrorBoundary>
     <div className="scene-label"><span className="live-dot" /> LIVE MODEL <span className="scene-divider">/</span> CNC-04</div>
     <div className="scene-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM</div>
-    <div className="scene-grid" aria-hidden="true">{dots.slice(0, 0).map((_, i) => <i key={i} />)}</div>
   </div>
 }
