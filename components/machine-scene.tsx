@@ -1,0 +1,63 @@
+'use client'
+
+import { Canvas } from '@react-three/fiber'
+import { ContactShadows, Environment, Html, OrbitControls } from '@react-three/drei'
+import { Suspense, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import * as THREE from 'three'
+
+function Machine({ severity }: { severity: number }) {
+  const spindle = useRef<THREE.Group>(null)
+  const beacon = useRef<THREE.Mesh>(null)
+  useFrame((state) => {
+    if (spindle.current) spindle.current.rotation.y = state.clock.elapsedTime * (severity > 0.7 ? 5 : 1.6)
+    if (beacon.current) {
+      const material = beacon.current.material as THREE.MeshStandardMaterial
+      material.emissiveIntensity = 0.55 + Math.sin(state.clock.elapsedTime * 5) * 0.35
+    }
+  })
+  const shell = '#26343a'
+  return (
+    <group position={[0, -0.4, 0]}>
+      <mesh position={[0, -0.18, 0]} castShadow receiveShadow><boxGeometry args={[3.5, 0.32, 2.2]} /><meshStandardMaterial color="#35474b" metalness={0.72} roughness={0.3} /></mesh>
+      <mesh position={[0, 1.18, 0]} castShadow><boxGeometry args={[2.75, 2.42, 1.72]} /><meshStandardMaterial color={shell} metalness={0.55} roughness={0.3} /></mesh>
+      <mesh position={[0, 1.16, 0.88]}><boxGeometry args={[2.25, 1.62, 0.08]} /><meshStandardMaterial color="#183139" metalness={0.32} roughness={0.18} /></mesh>
+      <mesh position={[0, 1.16, 0.94]}><boxGeometry args={[1.91, 1.34, 0.035]} /><meshStandardMaterial color="#10232a" transparent opacity={0.72} roughness={0.12} /></mesh>
+      <mesh position={[-0.2, 1.45, 0.5]} castShadow><boxGeometry args={[0.24, 0.28, 0.24]} /><meshStandardMaterial color="#8ba1a0" metalness={0.9} /></mesh>
+      <group ref={spindle} position={[-0.2, 1.18, 0.34]}>
+        <mesh castShadow><cylinderGeometry args={[0.14, 0.14, 0.48, 24]} /><meshStandardMaterial color="#b7c2be" metalness={0.94} roughness={0.19} /></mesh>
+        <mesh position={[0, -0.35, 0]} castShadow><coneGeometry args={[0.12, 0.35, 20]} /><meshStandardMaterial color="#d0b87a" metalness={0.85} roughness={0.2} /></mesh>
+      </group>
+      <mesh position={[0.36, 0.2, 0.52]} castShadow><boxGeometry args={[1.24, 0.12, 0.78]} /><meshStandardMaterial color="#586766" metalness={0.8} roughness={0.26} /></mesh>
+      <mesh position={[0.36, 0.36, 0.54]} castShadow><boxGeometry args={[0.16, 0.2, 0.16]} /><meshStandardMaterial color="#d9ad5c" metalness={0.76} /></mesh>
+      <mesh position={[0, 2.53, 0]} castShadow><boxGeometry args={[2.86, 0.16, 1.82]} /><meshStandardMaterial color="#34474a" metalness={0.7} /></mesh>
+      {[-1.27, 1.27].map((x) => <mesh key={x} position={[x, 1.18, 0.99]}><boxGeometry args={[0.09, 2.05, 0.08]} /><meshStandardMaterial color="#d2a858" metalness={0.42} emissive="#af7b30" emissiveIntensity={0.12} /></mesh>)}
+      <mesh position={[1.18, 2.77, 0]} castShadow><cylinderGeometry args={[0.16, 0.16, 0.28, 20]} /><meshStandardMaterial color="#56686a" metalness={0.64} /></mesh>
+      <mesh ref={beacon} position={[1.18, 2.99, 0]}><sphereGeometry args={[0.13, 20, 16]} /><meshStandardMaterial color={severity > 0.72 ? '#f05a52' : severity > 0.42 ? '#e9a83a' : '#4fd3bd'} emissive={severity > 0.72 ? '#f05a52' : severity > 0.42 ? '#e9a83a' : '#4fd3bd'} emissiveIntensity={0.8} /></mesh>
+      <mesh position={[0, -0.43, 0]} receiveShadow><boxGeometry args={[4.1, 0.12, 2.8]} /><meshStandardMaterial color="#192326" metalness={0.32} roughness={0.62} /></mesh>
+      {[-1.35, 1.35].map((x) => [-0.72, 0.72].map((z) => <mesh key={`${x}-${z}`} position={[x, -0.33, z]}><boxGeometry args={[0.24, 0.22, 0.25]} /><meshStandardMaterial color="#11191b" metalness={0.55} /></mesh>))}
+    </group>
+  )
+}
+
+export default function MachineScene({ severity }: { severity: number }) {
+  const dots = useMemo(() => Array.from({ length: 26 }, (_, i) => [((i * 37) % 100) / 100, ((i * 61) % 100) / 100]), [])
+  return <div className="scene-wrap" aria-label="Interactive 3D CNC machine model. Drag to rotate and scroll to zoom.">
+    <Canvas shadows camera={{ position: [5, 3.8, 6], fov: 35 }} dpr={[1, 1.5]}>
+      <color attach="background" args={['#141b1d']} />
+      <fog attach="fog" args={['#141b1d', 10, 18]} />
+      <ambientLight intensity={0.8} />
+      <directionalLight position={[4, 7, 4]} intensity={2.2} castShadow shadow-mapSize={[1024, 1024]} />
+      <pointLight position={[-3, 2, 1]} color="#53cfbc" intensity={1.4} />
+      <Suspense fallback={<Html center><span className="scene-loading">Loading model…</span></Html>}>
+        <Machine severity={severity} />
+        <ContactShadows position={[0, -0.42, 0]} opacity={0.38} scale={8} blur={2.5} far={3} />
+        <Environment preset="warehouse" />
+      </Suspense>
+      <OrbitControls enablePan={false} minDistance={4} maxDistance={10} minPolarAngle={0.55} maxPolarAngle={1.55} target={[0, 1, 0]} />
+    </Canvas>
+    <div className="scene-label"><span className="live-dot" /> LIVE MODEL <span className="scene-divider">/</span> CNC-04</div>
+    <div className="scene-hint">DRAG TO ROTATE <span>·</span> SCROLL TO ZOOM</div>
+    <div className="scene-grid" aria-hidden="true">{dots.slice(0, 0).map((_, i) => <i key={i} />)}</div>
+  </div>
+}
